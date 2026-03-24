@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:tarif_dolabi/models/food_item.dart';
+import 'package:tarif_dolabi/models/recipe_model.dart'; // Tarif modelini ekledik
 
 class HomeScreen extends StatelessWidget {
   final List<FoodItem> items;
-  const HomeScreen({super.key, required this.items});
+  final List<Recipe> recipes; // 1. BURASI: Üretilen tarifleri de alıyoruz
+  final Function(int) onTabChange; // 2. BURASI: "Pişir" deyince sekmeyi değiştirmek için
+
+  const HomeScreen({
+    super.key,
+    required this.items,
+    required this.recipes, // Parametre olarak ekledik
+    required this.onTabChange, // Fonksiyonu ekledik
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -39,11 +48,9 @@ class HomeScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 1. Günün Tarifi Kartı (Vizyoner Tasarım)
-                  _buildDailyInspirationCard(),
+                  // GÜNCELLENEN KISIM: Kaydırmalı Tarif Kartları
+                  _buildDailyInspirationCarousel(), 
                   const SizedBox(height: 25),
-
-                  // 2. Mutfak Özeti (İstatistikler)
                   _buildKitchenSummary(),
                   const SizedBox(height: 25),
 
@@ -63,48 +70,109 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDailyInspirationCard() {
+
+  // YENİ WIDGET: Kaydırmalı Tarif Kartı Yapısı
+  Widget _buildDailyInspirationCarousel() {
+    // Eğer henüz tarif üretilmemişse eski sabit tasarımı veya boş hali gösterelim
+    if (recipes.isEmpty) {
+      return _emptyInspirationCard();
+    }
+
+    return SizedBox(
+      height: 250, // Kart yüksekliği
+      child: PageView.builder(
+        itemCount: recipes.length,
+        controller: PageController(viewportFraction: 0.95), // Yan kartların ucu gözüksün
+        itemBuilder: (context, index) {
+          final recipe = recipes[index];
+          return _buildRecipeCard(recipe);
+        },
+      ),
+    );
+  }
+
+  // TEKİL TARİF KARTI TASARIMI
+  Widget _buildRecipeCard(Recipe recipe) {
     return Container(
-      width: double.infinity,
+      margin: const EdgeInsets.only(right: 15),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [Colors.orange.shade300, Colors.orange.shade600],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: Colors.orange.withValues(alpha: 0.3),
+            color: Colors.orange.withOpacity(0.3),
             blurRadius: 10,
             offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.lightbulb_outline, color: Colors.white, size: 30),
-          SizedBox(height: 15),
-          Text(
-            "Günün İlhamı",
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Icon(Icons.lightbulb_outline, color: Colors.white, size: 28),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text("Günün İlhamı", style: TextStyle(color: Colors.white, fontSize: 11)),
+              ),
+            ],
           ),
+          const SizedBox(height: 15),
           Text(
-            "Sebzeli İtalyan Makarnası",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
+            recipe.title,
+            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          SizedBox(height: 10),
-          Text(
-            "Dolabındaki mısır ve mantarları değerlendirmek için harika bir gün!",
+          const SizedBox(height: 8),
+          const Text(
+            "Dolabındaki malzemeleri değerlendirmek için harika bir seçim!",
             style: TextStyle(color: Colors.white, fontSize: 13),
+            maxLines: 2,
+          ),
+          const Spacer(),
+          // YEŞİL PİŞİR BUTONU
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => onTabChange(2), // 2. index YZ Şef sayfası
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green[700],
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text("PİŞİR", style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
           ),
         ],
       ),
     );
+  }
+
+  // Tarif yoksa gösterilecek varsayılan kart
+  Widget _emptyInspirationCard() {
+     return Container(
+       width: double.infinity,
+       height: 180,
+       decoration: BoxDecoration(
+         color: Colors.grey[200],
+         borderRadius: BorderRadius.circular(24),
+       ),
+       child: const Center(
+         child: Text("Henüz bir tarif önerisi yok.\nYZ Şef ekranından tarama yap!", textAlign: TextAlign.center),
+       ),
+     );
   }
 
   Widget _buildKitchenSummary() {
