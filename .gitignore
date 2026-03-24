@@ -46,3 +46,11 @@ app.*.map.json
 
 # API Keys & Secrets
 .env
+
+#gereksiz multiplatformları gosterme
+android/* linguist-vendored
+ios/* linguist-vendored
+linux/* linguist-vendored
+macos/* linguist-vendored
+windows/* linguist-vendored
+web/* linguist-vendored
