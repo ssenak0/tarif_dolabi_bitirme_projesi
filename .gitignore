@@ -46,3 +46,4 @@ app.*.map.json
 
 # API Keys & Secrets
 .env
+android/.gitignore
