@@ -1,0 +1,46 @@
+name: tarif_dolabi
+description: "AI Destekli Akıllı Mutfak Asistanı - Mezuniyet Projesi"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # İkonlar ve Tasarım
+  cupertino_icons: ^1.0.8
+  
+  # Kamera ve Galeri Erişimi
+  image_picker: ^1.0.7
+  
+  # Görüntü İşleme ve Boyutlandırma
+  image: ^4.2.0
+  
+  # Yapay Zeka Modellerini Çalıştırmak İçin (YOLOv8 & Freshness)
+  tflite_flutter: ^0.12.1
+  
+  # Yemek Tarifi Üretmek İçin (Gemini AI)
+  google_generative_ai: ^0.4.7
+  
+  # Tarifleri Şık Göstermek İçin
+  flutter_markdown: ^0.7.7+1
+  flutter_dotenv: ^6.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+
+  # MODELLERİN BURADA TANIMLANMASI ŞART
+  assets:
+    - .env
+    - assets/models/best_float32.tflite
+    - assets/models/tarif_dolabi_freshness.tflite
+    - assets/models/labels.txt
+    
