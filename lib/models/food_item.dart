@@ -5,12 +5,14 @@ class FoodItem {
   final String category;
   final double freshness; // 0.0 - 1.0 arası
   final DateTime addedDate;
+  final String? imagePath;
 
   FoodItem({
     required this.name,
     this.category = "Genel",
     this.freshness = 1.0,
     DateTime? addedDate,
+    this.imagePath,
   }) : addedDate = addedDate ?? DateTime.now();
 
   // Tazelik durumuna göre renk döndüren yardımcı fonksiyon

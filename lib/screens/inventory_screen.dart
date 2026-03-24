@@ -11,15 +11,15 @@ import 'package:tarif_dolabi/models/recipe_model.dart';
 
 class InventoryScreen extends StatefulWidget {
   final List<FoodItem> items;
-  final Function(List<String>) onNewDetections;
-  // YENİ: Üretilen tarifleri MainNavigation'a gönderen callback
+  // Callback artık 3 parametre alıyor: İsimler, Resim Yolu, Tazelik Skoru
+  final Function(List<String>, String?, double) onNewDetections;
   final Function(List<Recipe>) onRecipesGenerated;
 
   const InventoryScreen({
     super.key,
     required this.items,
     required this.onNewDetections,
-    required this.onRecipesGenerated, // Constructor'a eklendi
+    required this.onRecipesGenerated,
   });
 
   @override
@@ -28,21 +28,30 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   final GeminiService _geminiService = GeminiService();
-  Interpreter? _interpreter;
+  Interpreter? _yoloInterpreter;
+  Interpreter? _freshnessInterpreter;
   List<String> _labels = [];
   bool _isAnalyzing = false;
 
   @override
   void initState() {
     super.initState();
-    _loadModelAndLabels();
+    _loadAllModels();
   }
 
-  Future<void> _loadModelAndLabels() async {
+  Future<void> _loadAllModels() async {
     try {
-      _interpreter = await Interpreter.fromAsset(
+      // 1. Nesne Tespit Modeli (YOLO)
+      _yoloInterpreter = await Interpreter.fromAsset(
         'assets/models/best_float32.tflite',
       );
+
+      // 2. Tazelik Analiz Modeli (299x299 Girişli)
+      _freshnessInterpreter = await Interpreter.fromAsset(
+        'assets/models/tarif_dolabi_freshness.tflite',
+      );
+
+      // Etiketleri Yükle
       final labelsData = await DefaultAssetBundle.of(
         context,
       ).loadString('assets/models/labels.txt');
@@ -51,78 +60,133 @@ class _InventoryScreenState extends State<InventoryScreen> {
           .where((s) => s.isNotEmpty)
           .map((s) => s.trim())
           .toList();
-      debugPrint("✅ Model Başarıyla Yüklendi.");
+
+      debugPrint("✅ Tüm AI Modelleri Başarıyla Hazırlandı.");
     } catch (e) {
-      debugPrint("❌ Model Yükleme Hatası: $e");
+      debugPrint("❌ Modeller Yüklenirken Hata Oluştu: $e");
     }
+  }
+
+  // TAZELİK HESAPLAMA (299x299 Giriş Katmanı)
+  Future<double> _getFreshnessScore(img.Image originalImage) async {
+    if (_freshnessInterpreter == null) return 0.8;
+
+    // Resmi 299x299 boyutuna indirge
+    final resized = img.copyResize(originalImage, width: 224, height: 224);
+    var input = Float32List(1 * 224 * 224 * 3);
+    var pixelIndex = 0;
+
+    // inventory_screen.dart içindeki döngüyü buna çevir:
+    for (var y = 0; y < 224; y++) {
+      // 224 yaptık!
+      for (var x = 0; x < 224; x++) {
+        var pixel = resized.getPixel(x, y);
+        input[pixelIndex++] = pixel.r.toDouble(); // Bölme yok!
+        input[pixelIndex++] = pixel.g.toDouble();
+        input[pixelIndex++] = pixel.b.toDouble();
+      }
+    }
+
+    // Çıktı: [Taze, Çürük] olasılıkları varsayımıyla
+    var output = List.filled(1 * 1, 0.0).reshape([1, 1]);
+    _freshnessInterpreter!.run(input.reshape([1, 224, 224, 3]), output);
+
+    // İlk index taze olma olasılığıdır (Eğittiğin modele göre 0 veya 1 olabilir)
+    return output[0][0];
   }
 
   Future<void> _pickAndAnalyze() async {
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
 
-    if (pickedFile != null) {
-      setState(() => _isAnalyzing = true);
-      await _runInference(File(pickedFile.path));
-    }
-  }
+    if (pickedFile == null) return; // Seçim iptal edildiyse çık
 
-  Future<void> _runInference(File imageFile) async {
-    if (_interpreter == null) return;
+    setState(() => _isAnalyzing = true);
+    final File imageFile = File(pickedFile.path);
 
-    final bytes = await imageFile.readAsBytes();
-    final decodedImage = img.decodeImage(bytes);
-    if (decodedImage == null) return;
-
-    final resizedImage = img.copyResize(decodedImage, width: 640, height: 640);
-
-    var input = Float32List(1 * 640 * 640 * 3);
-    var bufferIndex = 0;
-    for (var y = 0; y < 640; y++) {
-      for (var x = 0; x < 640; x++) {
-        var pixel = resizedImage.getPixel(x, y);
-        input[bufferIndex++] = pixel.r / 255.0;
-        input[bufferIndex++] = pixel.g / 255.0;
-        input[bufferIndex++] = pixel.b / 255.0;
+    try {
+      final bytes = await imageFile.readAsBytes();
+      final decodedImage = img.decodeImage(bytes);
+      if (decodedImage == null) {
+        if (mounted) setState(() => _isAnalyzing = false);
+        return;
       }
-    }
 
-    var outputShape = _interpreter!.getOutputTensors().first.shape;
-    var output = {
-      0: List.filled(
-        outputShape.reduce((a, b) => a * b),
-        0.0,
-      ).reshape(outputShape),
-    };
-    _interpreter!.runForMultipleInputs([
-      input.reshape([1, 640, 640, 3]),
-    ], output);
-
-    List<String> foundLabels = [];
-    var results = output[0] as List;
-    for (var i = 0; i < outputShape[2]; i++) {
-      double maxScore = 0.0;
-      int classId = -1;
-      for (var j = 4; j < outputShape[1]; j++) {
-        double score = results[0][j][i];
-        if (score > maxScore) {
-          maxScore = score;
-          classId = j - 4;
+      // --- 1. YOLO ANALİZİ (640x640) ---
+      final yoloResized = img.copyResize(decodedImage, width: 640, height: 640);
+      var yoloInput = Float32List(1 * 640 * 640 * 3);
+      var bufferIndex = 0;
+      for (var y = 0; y < 640; y++) {
+        for (var x = 0; x < 640; x++) {
+          var pixel = yoloResized.getPixel(x, y);
+          yoloInput[bufferIndex++] = pixel.r / 255.0;
+          yoloInput[bufferIndex++] = pixel.g / 255.0;
+          yoloInput[bufferIndex++] = pixel.b / 255.0;
         }
       }
-      if (maxScore > 0.45 && classId < _labels.length) {
-        String label = _labels[classId];
-        if (!foundLabels.contains(label)) foundLabels.add(label);
-      }
-    }
 
-    if (mounted) setState(() => _isAnalyzing = false);
-    if (foundLabels.isNotEmpty) {
-      widget.onNewDetections(foundLabels);
+      var outputShape = _yoloInterpreter!.getOutputTensors().first.shape;
+      var yoloOutput = {
+        0: List.filled(
+          outputShape.reduce((a, b) => a * b),
+          0.0,
+        ).reshape(outputShape),
+      };
+
+      _yoloInterpreter!.runForMultipleInputs([
+        yoloInput.reshape([1, 640, 640, 3]),
+      ], yoloOutput);
+
+      List<String> foundLabels = [];
+      var results = yoloOutput[0] as List;
+      for (var i = 0; i < outputShape[2]; i++) {
+        double maxScore = 0.0;
+        int classId = -1;
+        for (var j = 4; j < outputShape[1]; j++) {
+          if (results[0][j][i] > maxScore) {
+            maxScore = results[0][j][i];
+            classId = j - 4;
+          }
+        }
+        if (maxScore > 0.25 && classId < _labels.length) {
+          String label = _labels[classId];
+          if (!foundLabels.contains(label)) foundLabels.add(label);
+        }
+      }
+
+      // --- 2. TAZELİK ANALİZİ ---
+      double freshnessScore = await _getFreshnessScore(decodedImage);
+      debugPrint("✅ Analiz Başarılı: $freshnessScore");
+
+      // --- 3. FİNAL: EKRANI KAPAT VE VERİLERİ GÖNDER ---
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false; // Gri perdeyi kapatan sihirli satır burası!
+        });
+
+        if (foundLabels.isNotEmpty) {
+          // Bulunan etiketleri, resim yolunu ve tazelik skorunu main.dart'a gönderiyoruz
+          widget.onNewDetections(
+            foundLabels,
+            imageFile.path,
+            1.0 - freshnessScore,
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint("❌ Analiz Hatası: $e");
+      if (mounted) setState(() => _isAnalyzing = false);
+
+      // Kullanıcıya hata bildirimi
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text("Analiz sırasında hata: $e")));
+      }
     }
   }
 
-  // GÜNCELLEME: Tarif üretilince sekmeyi değiştiren yapı
+  // GEMINI TARİF ÜRETİMİ
   Future<void> _generateAIRecipe() async {
     showDialog(
       context: context,
@@ -148,9 +212,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final recipes = await _geminiService.generateRecipe(ingredientNames);
 
     if (!mounted) return;
-    Navigator.pop(context); // Loading'i kapat
+    Navigator.pop(context);
 
-    // Modal açmak yerine veriyi MainNavigationScreen'e (parent) gönderiyoruz
     if (recipes.isNotEmpty) {
       widget.onRecipesGenerated(recipes);
     } else {
@@ -227,47 +290,34 @@ class _InventoryScreenState extends State<InventoryScreen> {
             borderRadius: BorderRadius.circular(28),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
+                color: Colors.black12,
                 blurRadius: 15,
                 offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -10,
-                top: -10,
-                child: Icon(
-                  Icons.psychology_alt_outlined,
-                  size: 100,
-                  color: Colors.amber.withValues(alpha: 0.2),
+          child: const Padding(
+            padding: EdgeInsets.all(25.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.camera_alt, color: Colors.amber, size: 30),
+                SizedBox(height: 12),
+                Text(
+                  "Buzdolabını Fotoğrafla",
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.amber,
+                  ),
                 ),
-              ),
-              const Padding(
-                padding: EdgeInsets.all(25.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.camera_alt, color: Colors.amber, size: 30),
-                    SizedBox(height: 12),
-                    Text(
-                      "Buzdolabını Fotoğrafla",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.amber,
-                      ),
-                    ),
-                    Text(
-                      "Yapay zeka ile envanteri güncelle",
-                      style: TextStyle(fontSize: 12, color: Colors.amber),
-                    ),
-                  ],
+                Text(
+                  "Yapay zeka ile tazelik analizi yap",
+                  style: TextStyle(fontSize: 12, color: Colors.amber),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -301,7 +351,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
             borderRadius: BorderRadius.circular(20),
           ),
           child: ListTile(
-            leading: Icon(Icons.restaurant, color: item.statusColor),
+            leading: item.imagePath != null
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(
+                      File(item.imagePath!),
+                      width: 50,
+                      height: 50,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                : Icon(Icons.restaurant, color: item.statusColor),
             title: Text(
               item.name.toUpperCase(),
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -309,7 +369,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: item.statusColor.withValues(alpha: 0.1),
+                color: item.statusColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -328,18 +388,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Widget _buildChefButton() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -5),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(20.0),
       child: ElevatedButton.icon(
         onPressed: _generateAIRecipe,
         icon: const Icon(Icons.auto_awesome),
@@ -351,7 +401,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          elevation: 0,
         ),
       ),
     );
@@ -359,7 +408,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   Widget _buildLoadingOverlay() {
     return Container(
-      color: Colors.black.withValues(alpha: 0.5),
+      color: Colors.black54,
       child: const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -367,11 +416,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
             CircularProgressIndicator(color: Colors.white),
             SizedBox(height: 20),
             Text(
-              "YZ Mutfak Analiz Ediyor...",
+              "Analiz ediliyor...",
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
-                fontSize: 16,
               ),
             ),
           ],
