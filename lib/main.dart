@@ -90,7 +90,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final List<Widget> screens = [
-      HomeScreen(items: _myInventory),
+      HomeScreen(
+        items: _myInventory,
+        recipes: _latestRecipes, // Gemini'den gelen tarifler
+        onTabChange: (index) {
+          setState(() {
+            _selectedIndex = index; // Sekmeyi değiştir
+          });
+        },
+      ),
       InventoryScreen(
         items: _myInventory,
         onNewDetections: (names, path, score) =>
