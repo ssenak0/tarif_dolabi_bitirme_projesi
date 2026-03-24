@@ -3,7 +3,7 @@ import 'package:tarif_dolabi/screens/home_screen.dart';
 import 'package:tarif_dolabi/screens/inventory_screen.dart';
 import 'package:tarif_dolabi/screens/ai_chef_screen.dart';
 import 'package:tarif_dolabi/models/food_item.dart';
-import 'package:tarif_dolabi/models/recipe_model.dart'; // Recipe modeli için ekledik
+import 'package:tarif_dolabi/models/recipe_model.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 Future<void> main() async {
@@ -45,59 +45,66 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 1; // Başlangıç sekmesi: Envanter
 
-  // MERKEZİ VERİLER: Tüm uygulama bu listelerden beslenir
+  // MERKEZİ VERİLER
   final List<FoodItem> _myInventory = [];
-  List<Recipe> _latestRecipes = []; // YZ Şef sayfasında görünecek tarifler
+  List<Recipe> _latestRecipes = [];
 
-  // 1. ENVANTER GÜNCELLEME: Analizden gelen isimleri listeye ekler
-  void _syncInventory(List<String> detectedNames) {
+  // --- KRİTİK GÜNCELLEME ---
+  // Artık hem isim listesini hem de fotoğraf yolunu (isteğe bağlı) alıyor
+  void _syncInventory(
+    List<String> detectedNames,
+    String? imagePath, [
+    double? freshness,
+  ]) {
+    debugPrint("📥 Gelen Veri -> İsimler: $detectedNames, Skor: $freshness");
     setState(() {
       for (var name in detectedNames) {
-        bool alreadyExists = _myInventory.any(
-          (item) => item.name.toLowerCase() == name.toLowerCase(),
+        // Not: Aynı isimli ürün varsa bile yeni analizi ekleyebiliriz (opsiyonel)
+        _myInventory.add(
+          FoodItem(
+            name: name,
+            imagePath: imagePath,
+            freshness:
+                freshness ?? 0.8, // Modelden gelen skoru buraya bağlıyoruz
+          ),
         );
-
-        if (!alreadyExists) {
-          _myInventory.add(FoodItem(name: name));
-        }
       }
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text("${detectedNames.length} yeni ürün güncellendi!"),
+        content: Text("${detectedNames.length} ürün analiz edildi!"),
         backgroundColor: Colors.green[700],
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  // 2. TARİF YÖNETİMİ: Gemini'den gelen tarifleri alır ve sekmeyi değiştirir
   void _handleRecipesGenerated(List<Recipe> recipes) {
     setState(() {
-      _latestRecipes = recipes; // Tarifleri merkezi listeye kaydet
-      _selectedIndex = 2; // Otomatik olarak YZ Şef (Index 2) sekmesine geç
+      _latestRecipes = recipes;
+      _selectedIndex = 2; // YZ Şef sekmesine geç
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // Sekmelerin listesi (Buradaki sıralama BottomNavigationBar ile aynı olmalı)
     final List<Widget> screens = [
       HomeScreen(items: _myInventory),
       InventoryScreen(
         items: _myInventory,
-        onNewDetections: _syncInventory,
-        onRecipesGenerated: _handleRecipesGenerated, // Yeni callback bağlantısı
+        onNewDetections: (names, path, score) =>
+            _syncInventory(names, path, score),
+        onRecipesGenerated: _handleRecipesGenerated,
       ),
       AiChefScreen(
-        onAnalysisComplete: _syncInventory,
-        recipes: _latestRecipes, // Üretilen tarifleri buraya gönderiyoruz
+        // Buradaki hata da imagePath'i opsiyonel yaparak çözüldü
+        onAnalysisComplete: (names) => _syncInventory(names, null),
+        recipes: _latestRecipes,
       ),
     ];
 
     return Scaffold(
-      // IndexedStack sayesinde sekmeler arası geçişte veriler kaybolmaz
       body: IndexedStack(index: _selectedIndex, children: screens),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
