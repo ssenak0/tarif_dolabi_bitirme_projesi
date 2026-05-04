@@ -77,7 +77,7 @@ Sunum: Üretilen tarifler AiChefScreen sayfasına otomatik olarak aktarılır ve
 ## 👩‍💻 Geliştirici Ekibi
 Sena - Kocaeli Üniversitesi Bilgisayar Mühendisliği Öğrencisi
 
-[Takım Arkadaşı İsmi] - Geliştirici / Takım Arkadaşı
+Reyhan  - Geliştirici / Takım Arkadaşı
 
 ## 🎓 Akademik Not
 Bu çalışma, modern mobil uygulama geliştirme teknikleri ile uç cihazlarda (Edge AI) yapay zeka entegrasyonu üzerine bir araştırma ve uygulama projesidir.
