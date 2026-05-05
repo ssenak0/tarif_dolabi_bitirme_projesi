@@ -5,7 +5,8 @@ import 'package:tarif_dolabi/models/recipe_model.dart'; // Tarif modelini ekledi
 class HomeScreen extends StatelessWidget {
   final List<FoodItem> items;
   final List<Recipe> recipes; // 1. BURASI: Üretilen tarifleri de alıyoruz
-  final Function(int) onTabChange; // 2. BURASI: "Pişir" deyince sekmeyi değiştirmek için
+  final Function(int)
+  onTabChange; // 2. BURASI: "Pişir" deyince sekmeyi değiştirmek için
 
   const HomeScreen({
     super.key,
@@ -49,7 +50,7 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // GÜNCELLENEN KISIM: Kaydırmalı Tarif Kartları
-                  _buildDailyInspirationCarousel(), 
+                  _buildDailyInspirationCarousel(),
                   const SizedBox(height: 25),
                   _buildKitchenSummary(),
                   const SizedBox(height: 25),
@@ -70,7 +71,6 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-
   // YENİ WIDGET: Kaydırmalı Tarif Kartı Yapısı
   Widget _buildDailyInspirationCarousel() {
     // Eğer henüz tarif üretilmemişse eski sabit tasarımı veya boş hali gösterelim
@@ -82,7 +82,9 @@ class HomeScreen extends StatelessWidget {
       height: 250, // Kart yüksekliği
       child: PageView.builder(
         itemCount: recipes.length,
-        controller: PageController(viewportFraction: 0.95), // Yan kartların ucu gözüksün
+        controller: PageController(
+          viewportFraction: 0.95,
+        ), // Yan kartların ucu gözüksün
         itemBuilder: (context, index) {
           final recipe = recipes[index];
           return _buildRecipeCard(recipe);
@@ -117,21 +119,35 @@ class HomeScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Icon(Icons.lightbulb_outline, color: Colors.white, size: 28),
+              const Icon(
+                Icons.lightbulb_outline,
+                color: Colors.white,
+                size: 28,
+              ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Text("Günün İlhamı", style: TextStyle(color: Colors.white, fontSize: 11)),
+                child: const Text(
+                  "Günün İlhamı",
+                  style: TextStyle(color: Colors.white, fontSize: 11),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 15),
           Text(
             recipe.title,
-            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -150,9 +166,14 @@ class HomeScreen extends StatelessWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.green[700],
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
-              child: const Text("PİŞİR", style: TextStyle(fontWeight: FontWeight.bold)),
+              child: const Text(
+                "PİŞİR",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ),
         ],
@@ -162,17 +183,20 @@ class HomeScreen extends StatelessWidget {
 
   // Tarif yoksa gösterilecek varsayılan kart
   Widget _emptyInspirationCard() {
-     return Container(
-       width: double.infinity,
-       height: 180,
-       decoration: BoxDecoration(
-         color: Colors.grey[200],
-         borderRadius: BorderRadius.circular(24),
-       ),
-       child: const Center(
-         child: Text("Henüz bir tarif önerisi yok.\nYZ Şef ekranından tarama yap!", textAlign: TextAlign.center),
-       ),
-     );
+    return Container(
+      width: double.infinity,
+      height: 180,
+      decoration: BoxDecoration(
+        color: Colors.grey[200],
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: const Center(
+        child: Text(
+          "Henüz bir tarif önerisi yok.\nYZ Şef ekranından tarama yap!",
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
   }
 
   Widget _buildKitchenSummary() {
@@ -258,7 +282,7 @@ class HomeScreen extends StatelessWidget {
                   color: Colors.red,
                 ),
                 title: Text(
-                  item.name.toUpperCase(),
+                  item.name,
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: const Text("Son 2 gün!"),
