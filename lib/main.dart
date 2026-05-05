@@ -4,6 +4,8 @@ import 'package:tarif_dolabi/screens/inventory_screen.dart';
 import 'package:tarif_dolabi/screens/ai_chef_screen.dart';
 import 'package:tarif_dolabi/models/food_item.dart';
 import 'package:tarif_dolabi/models/recipe_model.dart';
+import 'package:tarif_dolabi/services/gemini_service.dart';
+import 'package:tarif_dolabi/utils/ingredient_localizer.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 Future<void> main() async {
@@ -44,6 +46,7 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 1; // Başlangıç sekmesi: Envanter
+  final GeminiService _geminiService = GeminiService();
 
   // MERKEZİ VERİLER
   final List<FoodItem> _myInventory = [];
@@ -56,9 +59,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     String? imagePath, [
     double? freshness,
   ]) {
-    debugPrint("📥 Gelen Veri -> İsimler: $detectedNames, Skor: $freshness");
+    final localizedNames = IngredientLocalizer.localizeAll(detectedNames);
+    debugPrint("📥 Gelen Veri -> İsimler: $localizedNames, Skor: $freshness");
     setState(() {
-      for (var name in detectedNames) {
+      for (var name in localizedNames) {
         // Not: Aynı isimli ürün varsa bile yeni analizi ekleyebiliriz (opsiyonel)
         _myInventory.add(
           FoodItem(
@@ -73,7 +77,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text("${detectedNames.length} ürün analiz edildi!"),
+        content: Text("${localizedNames.length} ürün analiz edildi!"),
         backgroundColor: Colors.green[700],
         behavior: SnackBarBehavior.floating,
       ),
@@ -85,6 +89,25 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _latestRecipes = recipes;
       _selectedIndex = 2; // YZ Şef sekmesine geç
     });
+  }
+
+  Future<void> _regenerateRecipes() async {
+    final ingredientNames = _myInventory.map((e) => e.name).toSet().toList();
+    if (ingredientNames.isEmpty) return;
+
+    final recipes = await _geminiService.generateRecipe(ingredientNames);
+    if (!mounted) return;
+
+    if (recipes.isNotEmpty) {
+      _handleRecipesGenerated(recipes);
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Yeni tarifler üretilemedi. Lütfen tekrar deneyin.'),
+      ),
+    );
   }
 
   @override
@@ -106,9 +129,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onRecipesGenerated: _handleRecipesGenerated,
       ),
       AiChefScreen(
-        // Buradaki hata da imagePath'i opsiyonel yaparak çözüldü
         onAnalysisComplete: (names) => _syncInventory(names, null),
         recipes: _latestRecipes,
+        inventoryNames: _myInventory.map((e) => e.name).toSet().toList(),
+        onRefreshRecipes: _regenerateRecipes,
       ),
     ];
 

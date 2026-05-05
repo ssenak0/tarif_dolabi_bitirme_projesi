@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:tarif_dolabi/models/food_item.dart';
 import 'package:tarif_dolabi/services/gemini_service.dart';
 import 'package:tarif_dolabi/models/recipe_model.dart';
+import 'package:tarif_dolabi/utils/ingredient_localizer.dart';
 
 class InventoryScreen extends StatefulWidget {
   final List<FoodItem> items;
@@ -149,7 +150,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
           }
         }
         if (maxScore > 0.25 && classId < _labels.length) {
-          String label = _labels[classId];
+          String label = IngredientLocalizer.localize(_labels[classId]);
           if (!foundLabels.contains(label)) foundLabels.add(label);
         }
       }
@@ -218,8 +219,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
       widget.onRecipesGenerated(recipes);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Tarif oluşturulamadı, lütfen tekrar deneyin."),
+        SnackBar(
+          content: Text(
+            _geminiService.lastErrorMessage ??
+                "Tarif oluşturulamadı, lütfen tekrar deneyin.",
+          ),
         ),
       );
     }
@@ -363,7 +367,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   )
                 : Icon(Icons.restaurant, color: item.statusColor),
             title: Text(
-              item.name.toUpperCase(),
+              item.name,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             trailing: Container(
