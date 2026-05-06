@@ -1,18 +1,19 @@
-import 'package:flutter/material.dart';
-import 'package:tflite_flutter/tflite_flutter.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:image/image.dart' as img;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+import 'package:tflite_flutter/tflite_flutter.dart';
+
 import 'package:tarif_dolabi/models/food_item.dart';
-import 'package:tarif_dolabi/services/gemini_service.dart';
 import 'package:tarif_dolabi/models/recipe_model.dart';
+import 'package:tarif_dolabi/services/gemini_service.dart';
 import 'package:tarif_dolabi/utils/ingredient_localizer.dart';
 
 class InventoryScreen extends StatefulWidget {
   final List<FoodItem> items;
-  // Callback artık 3 parametre alıyor: İsimler, Resim Yolu, Tazelik Skoru
   final Function(List<String>, String?, double) onNewDetections;
   final Function(List<Recipe>) onRecipesGenerated;
 
@@ -34,6 +35,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
   List<String> _labels = [];
   bool _isAnalyzing = false;
 
+  static const _pageBackground = Color(0xFFFCF9F8);
+  static const _surface = Colors.white;
+  static const _primary = Color(0xFF0D631B);
+  static const _headline = Color(0xFF171C18);
+  static const _muted = Color(0xFF6E776F);
+
   @override
   void initState() {
     super.initState();
@@ -42,57 +49,46 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   Future<void> _loadAllModels() async {
     try {
-      // 1. Nesne Tespit Modeli (YOLO)
       _yoloInterpreter = await Interpreter.fromAsset(
         'assets/models/best_float32.tflite',
       );
-
-      // 2. Tazelik Analiz Modeli (299x299 Girişli)
       _freshnessInterpreter = await Interpreter.fromAsset(
         'assets/models/tarif_dolabi_freshness.tflite',
       );
 
-      // Etiketleri Yükle
-      final labelsData = await DefaultAssetBundle.of(
-        context,
-      ).loadString('assets/models/labels.txt');
+      final labelsData = await rootBundle.loadString(
+        'assets/models/labels.txt',
+      );
       _labels = labelsData
           .split('\n')
           .where((s) => s.isNotEmpty)
           .map((s) => s.trim())
           .toList();
 
-      debugPrint("✅ Tüm AI Modelleri Başarıyla Hazırlandı.");
+      debugPrint('✅ Tüm AI Modelleri Başarıyla Hazırlandı.');
     } catch (e) {
-      debugPrint("❌ Modeller Yüklenirken Hata Oluştu: $e");
+      debugPrint('❌ Modeller Yüklenirken Hata Oluştu: $e');
     }
   }
 
-  // TAZELİK HESAPLAMA (299x299 Giriş Katmanı)
   Future<double> _getFreshnessScore(img.Image originalImage) async {
     if (_freshnessInterpreter == null) return 0.8;
 
-    // Resmi 299x299 boyutuna indirge
     final resized = img.copyResize(originalImage, width: 224, height: 224);
-    var input = Float32List(1 * 224 * 224 * 3);
+    final input = Float32List(1 * 224 * 224 * 3);
     var pixelIndex = 0;
 
-    // inventory_screen.dart içindeki döngüyü buna çevir:
     for (var y = 0; y < 224; y++) {
-      // 224 yaptık!
       for (var x = 0; x < 224; x++) {
-        var pixel = resized.getPixel(x, y);
-        input[pixelIndex++] = pixel.r.toDouble(); // Bölme yok!
+        final pixel = resized.getPixel(x, y);
+        input[pixelIndex++] = pixel.r.toDouble();
         input[pixelIndex++] = pixel.g.toDouble();
         input[pixelIndex++] = pixel.b.toDouble();
       }
     }
 
-    // Çıktı: [Taze, Çürük] olasılıkları varsayımıyla
-    var output = List.filled(1 * 1, 0.0).reshape([1, 1]);
+    final output = List.filled(1, 0.0).reshape([1, 1]);
     _freshnessInterpreter!.run(input.reshape([1, 224, 224, 3]), output);
-
-    // İlk index taze olma olasılığıdır (Eğittiğin modele göre 0 veya 1 olabilir)
     return output[0][0];
   }
 
@@ -100,10 +96,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
 
-    if (pickedFile == null) return; // Seçim iptal edildiyse çık
+    if (pickedFile == null) return;
 
     setState(() => _isAnalyzing = true);
-    final File imageFile = File(pickedFile.path);
+    final imageFile = File(pickedFile.path);
 
     try {
       final bytes = await imageFile.readAsBytes();
@@ -113,21 +109,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
         return;
       }
 
-      // --- 1. YOLO ANALİZİ (640x640) ---
       final yoloResized = img.copyResize(decodedImage, width: 640, height: 640);
-      var yoloInput = Float32List(1 * 640 * 640 * 3);
+      final yoloInput = Float32List(1 * 640 * 640 * 3);
       var bufferIndex = 0;
       for (var y = 0; y < 640; y++) {
         for (var x = 0; x < 640; x++) {
-          var pixel = yoloResized.getPixel(x, y);
+          final pixel = yoloResized.getPixel(x, y);
           yoloInput[bufferIndex++] = pixel.r / 255.0;
           yoloInput[bufferIndex++] = pixel.g / 255.0;
           yoloInput[bufferIndex++] = pixel.b / 255.0;
         }
       }
 
-      var outputShape = _yoloInterpreter!.getOutputTensors().first.shape;
-      var yoloOutput = {
+      final outputShape = _yoloInterpreter!.getOutputTensors().first.shape;
+      final yoloOutput = {
         0: List.filled(
           outputShape.reduce((a, b) => a * b),
           0.0,
@@ -138,11 +133,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
         yoloInput.reshape([1, 640, 640, 3]),
       ], yoloOutput);
 
-      List<String> foundLabels = [];
-      var results = yoloOutput[0] as List;
+      final foundLabels = <String>[];
+      final results = yoloOutput[0] as List;
       for (var i = 0; i < outputShape[2]; i++) {
-        double maxScore = 0.0;
-        int classId = -1;
+        var maxScore = 0.0;
+        var classId = -1;
         for (var j = 4; j < outputShape[1]; j++) {
           if (results[0][j][i] > maxScore) {
             maxScore = results[0][j][i];
@@ -150,44 +145,34 @@ class _InventoryScreenState extends State<InventoryScreen> {
           }
         }
         if (maxScore > 0.25 && classId < _labels.length) {
-          String label = IngredientLocalizer.localize(_labels[classId]);
+          final label = IngredientLocalizer.localize(_labels[classId]);
           if (!foundLabels.contains(label)) foundLabels.add(label);
         }
       }
 
-      // --- 2. TAZELİK ANALİZİ ---
-      double freshnessScore = await _getFreshnessScore(decodedImage);
-      debugPrint("✅ Analiz Başarılı: $freshnessScore");
+      final freshnessScore = await _getFreshnessScore(decodedImage);
+      debugPrint('✅ Analiz Başarılı: $freshnessScore');
 
-      // --- 3. FİNAL: EKRANI KAPAT VE VERİLERİ GÖNDER ---
-      if (mounted) {
-        setState(() {
-          _isAnalyzing = false; // Gri perdeyi kapatan sihirli satır burası!
-        });
+      if (!mounted) return;
+      setState(() => _isAnalyzing = false);
 
-        if (foundLabels.isNotEmpty) {
-          // Bulunan etiketleri, resim yolunu ve tazelik skorunu main.dart'a gönderiyoruz
-          widget.onNewDetections(
-            foundLabels,
-            imageFile.path,
-            1.0 - freshnessScore,
-          );
-        }
+      if (foundLabels.isNotEmpty) {
+        widget.onNewDetections(
+          foundLabels,
+          imageFile.path,
+          1.0 - freshnessScore,
+        );
       }
     } catch (e) {
-      debugPrint("❌ Analiz Hatası: $e");
-      if (mounted) setState(() => _isAnalyzing = false);
-
-      // Kullanıcıya hata bildirimi
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text("Analiz sırasında hata: $e")));
-      }
+      debugPrint('❌ Analiz Hatası: $e');
+      if (!mounted) return;
+      setState(() => _isAnalyzing = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Analiz sırasında hata: $e')));
     }
   }
 
-  // GEMINI TARİF ÜRETİMİ
   Future<void> _generateAIRecipe() async {
     showDialog(
       context: context,
@@ -195,13 +180,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
       builder: (context) => const Center(
         child: Card(
           child: Padding(
-            padding: EdgeInsets.all(20.0),
+            padding: EdgeInsets.all(20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircularProgressIndicator(color: Colors.green),
+                CircularProgressIndicator(color: _primary),
                 SizedBox(height: 15),
-                Text("Gemini Şef tarifini hazırlıyor..."),
+                Text('Gemini Şef tarifini hazırlıyor...'),
               ],
             ),
           ),
@@ -222,7 +207,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         SnackBar(
           content: Text(
             _geminiService.lastErrorMessage ??
-                "Tarif oluşturulamadı, lütfen tekrar deneyin.",
+                'Tarif oluşturulamadı, lütfen tekrar deneyin.',
           ),
         ),
       );
@@ -232,15 +217,43 @@ class _InventoryScreenState extends State<InventoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: _pageBackground,
       appBar: AppBar(
-        title: const Text(
-          "Tarif Dolabı",
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        centerTitle: false,
-        backgroundColor: Colors.transparent,
+        backgroundColor: _pageBackground,
         elevation: 0,
+        centerTitle: true,
+        leadingWidth: 86,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 18),
+          child: CircleAvatar(
+            radius: 22,
+            backgroundColor: const Color(0xFFE7EEE6),
+            child: Icon(
+              Icons.kitchen_rounded,
+              color: Colors.green.shade800,
+              size: 24,
+            ),
+          ),
+        ),
+        title: const Text(
+          'Tarif Dolabı',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: _primary,
+            fontSize: 28,
+          ),
+        ),
+        actions: [
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(
+              Icons.notifications_none_rounded,
+              color: Color(0xFF3F4A3F),
+              size: 30,
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
       ),
       body: Stack(
         children: [
@@ -252,159 +265,301 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Widget _buildMainLayout() {
-    return Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
+    return SafeArea(
+      top: false,
+      child: Stack(
+        children: [
+          SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 20),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 160),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildYellowScannerButton(),
-                const SizedBox(height: 25),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
-                  child: Text(
-                    "Taze Envanter",
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(height: 15),
+                _buildScannerHero(),
+                const SizedBox(height: 30),
+                _buildInventoryHeader(),
+                const SizedBox(height: 14),
                 _buildInventoryList(),
               ],
             ),
           ),
-        ),
-        if (widget.items.isNotEmpty) _buildChefButton(),
-      ],
+          if (widget.items.isNotEmpty)
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 20,
+              child: _buildChefButton(),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _buildYellowScannerButton() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20.0),
-      child: GestureDetector(
-        onTap: _pickAndAnalyze,
-        child: Container(
-          height: 140,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF9C4),
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 15,
-                offset: const Offset(0, 8),
-              ),
-            ],
+  Widget _buildScannerHero() {
+    return GestureDetector(
+      onTap: _pickAndAnalyze,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(34),
+          gradient: LinearGradient(
+            colors: [Colors.green.shade800, Colors.green.shade600],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          child: const Padding(
-            padding: EdgeInsets.all(25.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.camera_alt, color: Colors.amber, size: 30),
-                SizedBox(height: 12),
-                Text(
-                  "Buzdolabını Fotoğrafla",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.amber,
-                  ),
-                ),
-                Text(
-                  "Yapay zeka ile tazelik analizi yap",
-                  style: TextStyle(fontSize: 12, color: Colors.amber),
-                ),
-              ],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.green.withValues(alpha: 0.24),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
             ),
-          ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 106,
+              height: 106,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+              ),
+              child: const Icon(
+                Icons.camera_alt_outlined,
+                color: Colors.white,
+                size: 44,
+              ),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              'Buzdolabını Fotoğrafla',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Yapay zeka malzemelerini tanıyıp anında tarifler önersin.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 15, height: 1.5),
+            ),
+          ],
         ),
       ),
     );
   }
 
+  Widget _buildInventoryHeader() {
+    return Row(
+      children: [
+        const Expanded(
+          child: Text(
+            'Taze Envanter',
+            style: TextStyle(
+              color: _headline,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () {},
+          child: const Text(
+            'Tümünü Gör',
+            style: TextStyle(
+              color: _primary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildInventoryList() {
     if (widget.items.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(40.0),
-          child: Text(
-            "Envanter boş. Hadi tara!",
-            style: TextStyle(color: Colors.grey),
-          ),
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 34),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: const Text(
+          'Envanter şu an boş. Yeni bir fotoğraf yükleyip ürünleri ekleyebilirsin.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _muted, fontSize: 15, height: 1.5),
         ),
       );
     }
+
+    final groupedItems = _groupItems(widget.items);
+
     return ListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: widget.items.length,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      itemCount: groupedItems.length,
       itemBuilder: (context, index) {
-        final item = widget.items[index];
-        return Card(
-          elevation: 0,
-          color: Colors.white,
-          margin: const EdgeInsets.only(bottom: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: ListTile(
-            leading: item.imagePath != null
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(
-                      File(item.imagePath!),
-                      width: 50,
-                      height: 50,
-                      fit: BoxFit.cover,
-                    ),
-                  )
-                : Icon(Icons.restaurant, color: item.statusColor),
-            title: Text(
-              item.name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: item.statusColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                item.statusText,
-                style: TextStyle(
-                  color: item.statusColor,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-        );
+        return _buildInventoryCard(groupedItems[index]);
       },
     );
   }
 
-  Widget _buildChefButton() {
-    return Padding(
-      padding: const EdgeInsets.all(20.0),
-      child: ElevatedButton.icon(
-        onPressed: _generateAIRecipe,
-        icon: const Icon(Icons.auto_awesome),
-        label: const Text("Ne Pişirmeliyim?"),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.green[800],
-          foregroundColor: Colors.white,
-          minimumSize: const Size(double.infinity, 60),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+  List<_InventorySummary> _groupItems(List<FoodItem> items) {
+    final grouped = <String, List<FoodItem>>{};
+    for (final item in items) {
+      grouped.putIfAbsent(item.name.toLowerCase(), () => []).add(item);
+    }
+
+    final summaries = grouped.values.map((group) {
+      group.sort((a, b) => b.addedDate.compareTo(a.addedDate));
+      final latest = group.first;
+      final averageFreshness =
+          group.map((item) => item.freshness).reduce((a, b) => a + b) /
+          group.length;
+
+      return _InventorySummary(
+        name: latest.name,
+        imagePath: latest.imagePath,
+        freshness: averageFreshness,
+        storageLabel: latest.storageLabel,
+        count: group.length,
+      );
+    }).toList();
+
+    summaries.sort((a, b) => a.name.compareTo(b.name));
+    return summaries;
+  }
+
+  Widget _buildInventoryCard(_InventorySummary item) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
+        ],
+      ),
+      child: Row(
+        children: [
+          _buildInventoryImage(item),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: const TextStyle(
+                    color: _headline,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${item.quantityText} • ${item.storageLabel}',
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          _buildStatusChip(item),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInventoryImage(_InventorySummary item) {
+    final avatar = item.imagePath != null
+        ? ClipOval(
+            child: Image.file(
+              File(item.imagePath!),
+              width: 60,
+              height: 60,
+              fit: BoxFit.cover,
+            ),
+          )
+        : Icon(Icons.restaurant_rounded, color: item.statusColor, size: 28);
+
+    return Container(
+      width: 72,
+      height: 72,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F3F1),
+        shape: BoxShape.circle,
+        border: Border.all(color: const Color(0xFFF0ECE8)),
+      ),
+      child: Center(child: avatar),
+    );
+  }
+
+  Widget _buildStatusChip(_InventorySummary item) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: item.statusColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        item.statusText,
+        style: TextStyle(
+          color: item.statusColor,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChefButton() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        boxShadow: [
+          BoxShadow(
+            color: Colors.green.withValues(alpha: 0.24),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: FilledButton.icon(
+        onPressed: _generateAIRecipe,
+        icon: const Icon(Icons.auto_awesome_rounded, size: 22),
+        label: const Text('Ne Pişirmeliyim?'),
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.green.shade800,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(double.infinity, 72),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
       ),
     );
@@ -418,12 +573,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             CircularProgressIndicator(color: Colors.white),
-            SizedBox(height: 20),
+            SizedBox(height: 15),
             Text(
-              "Analiz ediliyor...",
+              'Görsel analiz ediliyor...',
               style: TextStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -431,4 +586,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
       ),
     );
   }
+}
+
+class _InventorySummary {
+  final String name;
+  final String? imagePath;
+  final double freshness;
+  final String storageLabel;
+  final int count;
+
+  const _InventorySummary({
+    required this.name,
+    required this.imagePath,
+    required this.freshness,
+    required this.storageLabel,
+    required this.count,
+  });
+
+  Color get statusColor {
+    if (freshness > 0.7) return const Color(0xFF2E9E45);
+    if (freshness > 0.3) return const Color(0xFFF08A18);
+    return const Color(0xFFD94A44);
+  }
+
+  String get statusText {
+    if (freshness > 0.7) return 'TAZE';
+    if (freshness > 0.3) return 'YAKINDA';
+    return 'KRİTİK';
+  }
+
+  String get quantityText =>
+      count == 1 ? '1 adet tespit' : '$count adet tespit';
 }
