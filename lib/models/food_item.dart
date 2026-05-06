@@ -28,4 +28,37 @@ class FoodItem {
     if (freshness > 0.3) return "TÜKETİLMELİ";
     return "KRİTİK";
   }
+
+  String get storageLabel {
+    final normalized = name.toLowerCase();
+
+    const produceItems = {
+      'elma',
+      'muz',
+      'çilek',
+      'kivi',
+      'limon',
+      'portakal',
+      'domates',
+      'salatalık',
+      'marul',
+      'lahana',
+      'havuç',
+      'brokoli',
+      'mantar',
+      'mısır',
+      'soğan',
+      'yeşil fasulye',
+      'biber',
+      'patates',
+    };
+
+    const dairyItems = {'süt', 'yoğurt', 'peynir', 'yumurta'};
+    const pantryItems = {'şeker', 'ekmek', 'sarımsak'};
+
+    if (produceItems.contains(normalized)) return 'Sebze Bölmesi';
+    if (dairyItems.contains(normalized)) return 'Soğuk Raf';
+    if (pantryItems.contains(normalized)) return 'Kiler';
+    return category;
+  }
 }
