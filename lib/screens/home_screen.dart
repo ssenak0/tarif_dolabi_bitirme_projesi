@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:tarif_dolabi/models/food_item.dart';
 import 'package:tarif_dolabi/models/recipe_model.dart';
@@ -87,8 +85,6 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildHeader() {
-    final String? avatarPath = items.isNotEmpty ? items.first.imagePath : null;
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 58, 24, 52),
@@ -116,16 +112,14 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             child: ClipOval(
-              child: avatarPath != null
-                  ? Image.file(File(avatarPath), fit: BoxFit.cover)
-                  : Container(
-                      color: Colors.green.shade900,
-                      child: const Icon(
-                        Icons.person_rounded,
-                        color: Colors.white,
-                        size: 34,
-                      ),
-                    ),
+              child: Container(
+                color: Colors.green.shade900,
+                child: const Icon(
+                  Icons.person_rounded,
+                  color: Colors.white,
+                  size: 34,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 16),
@@ -265,22 +259,22 @@ class HomeScreen extends StatelessWidget {
   Widget _buildCategoryStories() {
     final categories = [
       (
-        label: 'Ana Yemek',
+        label: 'Hızlı Tarif',
         icon: Icons.dinner_dining_rounded,
         color: const Color(0xFF2E9E45),
       ),
       (
-        label: 'Ara Öğün',
+        label: 'Kritik Tarif',
         icon: Icons.bakery_dining_rounded,
         color: const Color(0xFFC07A2F),
       ),
       (
-        label: 'Tatlı',
+        label: 'Sadece Elinde',
         icon: Icons.icecream_rounded,
         color: const Color(0xFF7A4EB5),
       ),
       (
-        label: 'Kahvaltı',
+        label: 'Diyet Tarifler',
         icon: Icons.free_breakfast_rounded,
         color: const Color(0xFF3C4A68),
       ),
@@ -364,12 +358,13 @@ class HomeScreen extends StatelessWidget {
       child: PageView.builder(
         controller: PageController(viewportFraction: 0.98),
         itemCount: recipes.length,
-        itemBuilder: (context, index) => _buildRecipeCard(recipes[index]),
+        itemBuilder: (context, index) =>
+            _buildRecipeCard(context, recipes[index]),
       ),
     );
   }
 
-  Widget _buildRecipeCard(Recipe recipe) {
+  Widget _buildRecipeCard(BuildContext context, Recipe recipe) {
     return Container(
       margin: const EdgeInsets.only(right: 12),
       decoration: BoxDecoration(
@@ -499,7 +494,7 @@ class HomeScreen extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      onPressed: () => onTabChange(2),
+                      onPressed: () => _showRecipeDetails(context, recipe),
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.green.shade800,
                         foregroundColor: Colors.white,
@@ -527,6 +522,141 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showRecipeDetails(BuildContext context, Recipe recipe) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          height: MediaQuery.of(context).size.height * 0.82,
+          decoration: const BoxDecoration(
+            color: _pageBackground,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 48,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Colors.black12,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: SizedBox(
+                          height: 220,
+                          child: _buildRecipeBackground(recipe),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        recipe.title,
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF171C18),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        recipe.summary,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          height: 1.5,
+                          color: _muted,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      _buildDetailSection(
+                        title: 'Kullanılacak Malzemeler',
+                        content: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: recipe.ingredients
+                              .map(
+                                (ingredient) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Text(
+                                    '• $ingredient',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      _buildDetailSection(
+                        title: 'Hazırlanışı',
+                        content: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: recipe.steps
+                              .asMap()
+                              .entries
+                              .map(
+                                (entry) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 14),
+                                  child: Text(
+                                    '${entry.key + 1}. ${entry.value}',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      height: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDetailSection({required String title, required Widget content}) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFE8ECE7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: _primary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          content,
+        ],
       ),
     );
   }

@@ -195,7 +195,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
 
     final ingredientNames = widget.items.map((e) => e.name).toList();
-    final recipes = await _geminiService.generateRecipe(ingredientNames);
+    final criticalIngredients = widget.items
+        .where((e) => e.freshness < 0.4)
+        .map((e) => e.name)
+        .toSet()
+        .toList();
+    final recipes = await _geminiService.generateRecipe(
+      ingredientNames,
+      criticalIngredients: criticalIngredients,
+    );
 
     if (!mounted) return;
     Navigator.pop(context);

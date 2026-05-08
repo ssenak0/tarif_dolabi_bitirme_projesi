@@ -3,6 +3,7 @@ import 'dart:typed_data';
 class Recipe {
   final String title;
   final String summary;
+  final String category;
   final List<String> ingredients;
   final List<String> matchedIngredients;
   final List<String> steps;
@@ -15,6 +16,7 @@ class Recipe {
   Recipe({
     required this.title,
     required this.summary,
+    required this.category,
     required this.ingredients,
     required this.matchedIngredients,
     required this.steps,
@@ -29,6 +31,7 @@ class Recipe {
     return Recipe(
       title: json['title'] ?? '',
       summary: json['summary'] ?? '',
+      category: json['category'] ?? 'genel',
       ingredients: List<String>.from(json['ingredients'] ?? const []),
       matchedIngredients: List<String>.from(
         json['matchedIngredients'] ?? json['ingredients'] ?? const [],
@@ -49,6 +52,7 @@ class Recipe {
   Recipe copyWith({
     String? title,
     String? summary,
+    String? category,
     List<String>? ingredients,
     List<String>? matchedIngredients,
     List<String>? steps,
@@ -61,6 +65,7 @@ class Recipe {
     return Recipe(
       title: title ?? this.title,
       summary: summary ?? this.summary,
+      category: category ?? this.category,
       ingredients: ingredients ?? this.ingredients,
       matchedIngredients: matchedIngredients ?? this.matchedIngredients,
       steps: steps ?? this.steps,
