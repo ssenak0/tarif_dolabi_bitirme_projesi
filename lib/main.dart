@@ -94,8 +94,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Future<void> _regenerateRecipes() async {
     final ingredientNames = _myInventory.map((e) => e.name).toSet().toList();
     if (ingredientNames.isEmpty) return;
+    final criticalIngredients = _myInventory
+        .where((e) => e.freshness < 0.4)
+        .map((e) => e.name)
+        .toSet()
+        .toList();
 
-    final recipes = await _geminiService.generateRecipe(ingredientNames);
+    final recipes = await _geminiService.generateRecipe(
+      ingredientNames,
+      criticalIngredients: criticalIngredients,
+    );
     if (!mounted) return;
 
     if (recipes.isNotEmpty) {

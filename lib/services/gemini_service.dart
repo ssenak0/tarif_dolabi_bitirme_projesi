@@ -10,26 +10,46 @@ class GeminiService {
   final String _apiKey = dotenv.env['GEMINI_API_KEY'] ?? '';
   String? lastErrorMessage;
 
-  Future<List<Recipe>> generateRecipe(List<String> ingredients) async {
+  Future<List<Recipe>> generateRecipe(
+    List<String> ingredients, {
+    List<String> criticalIngredients = const [],
+  }) async {
     if (_apiKey.isEmpty || ingredients.isEmpty) return [];
 
     try {
+      final criticalText = criticalIngredients.isEmpty
+          ? 'Kritik olarak işaretlenmiş ürün yok.'
+          : 'Kritik ürünler: ${criticalIngredients.join(", ")}.';
+
       final prompt =
           '''
 Kullanıcının envanterinde şu malzemeler var: ${ingredients.join(", ")}.
+$criticalText
 
 Görevin:
-- Bu malzemelerden yararlanarak 4 farklı tarif öner.
+- Toplam 10 ile 12 arasında tarif öner.
+- Tarifleri şu kategorilere dağıt:
+  1. hizli_tarifler: 15 dakika ve altı 2 veya 3 tarif
+  2. kritik_tarifler: kritik ürün varsa o ürünleri önceliklendiren 1 veya 2 tarif
+  3. sadece_elinde: yalnızca kullanıcının elindeki malzemelerle yapılabilen 2 veya 3 tarif
+  4. diyet_tarifler: salata, hafif bowl veya düşük kalorili 2 veya 3 tarif
+  5. genel: kullanıcının malzemelerini kullanan ama gerekirse birkaç ek malzeme de isteyen 2 veya 3 tarif
 - Tarif isimleri Türkçe olsun.
 - Açıklamalar Türkçe olsun ve 1 kısa paragraf şeklinde yazılsın.
 - Adımlar kısa, net ve uygulanabilir olsun.
+- Her tarif için category alanını şu değerlerden biri olarak ver: hizli_tarifler, kritik_tarifler, sadece_elinde, diyet_tarifler, genel.
 - matchedIngredients alanında özellikle kullanıcının envanterindeki malzemelerden gerçekten kullanılanları yaz.
 - ingredients alanında tarif için gereken tüm malzemeleri yazabilirsin, ama envanterde olanlara öncelik ver.
+- sadece_elinde kategorisindeki tariflerde ingredients alanında envanter dışında hiçbir ürün olmasın.
+- hizli_tarifler kategorisindeki tariflerde cookTimeMinutes en fazla 15 olsun.
+- kritik_tarifler kategorisinde kritik ürün varsa en az 1 tarif kesin üret. Kritik ürün yoksa bu kategoriyi boş bırakabilirsin.
+- diyet_tarifler kategorisindeki tarifler hafif ve mümkünse salata tarzı olsun.
 - cookTimeMinutes alanı gerçekçi bir sayı olsun.
 - actionLabel yalnızca PİŞİR veya HAZIRLA olsun.
 - imagePrompt alanını İngilizce yaz ve yalnızca yemek görseli üretimine uygun kısa ama net bir prompt ver.
 - imagePrompt içinde tabak sunumu, ışık, açı ve iştah açıcı görünüm belirt.
 - Tarifler birbirinden belirgin şekilde farklı olsun.
+- Aynı tarifi küçük isim farklarıyla tekrar etme.
 - Çıktıyı yalnızca JSON olarak ver.
 ''';
 
@@ -77,6 +97,7 @@ Görevin:
                       properties: {
                         'title': Schema.string(),
                         'summary': Schema.string(),
+                        'category': Schema.string(),
                         'ingredients': Schema.array(items: Schema.string()),
                         'matchedIngredients': Schema.array(
                           items: Schema.string(),
@@ -89,6 +110,7 @@ Görevin:
                       requiredProperties: [
                         'title',
                         'summary',
+                        'category',
                         'ingredients',
                         'matchedIngredients',
                         'steps',
