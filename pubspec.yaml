@@ -41,6 +41,6 @@ flutter:
   assets:
     - .env
     - assets/models/best_float32.tflite
-    - assets/models/tarif_dolabi_freshness.tflite
+    - assets/models/model.tflite
     - assets/models/labels.txt
     

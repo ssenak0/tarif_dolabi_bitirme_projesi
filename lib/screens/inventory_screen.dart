@@ -53,7 +53,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         'assets/models/best_float32.tflite',
       );
       _freshnessInterpreter = await Interpreter.fromAsset(
-        'assets/models/tarif_dolabi_freshness.tflite',
+        'assets/models/model.tflite',
       );
 
       final labelsData = await rootBundle.loadString(
