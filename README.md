@@ -1,86 +1,75 @@
-# 🥗 Tarif Dolabı (AI-Powered Smart Kitchen Assistant)
+# Tarif Dolabı
 
-**Tarif Dolabı**, evdeki gıda israfını azaltmak ve mutfak yönetimini dijitalleştirmek amacıyla geliştirilmiş, **Yapay Zeka (AI)** destekli bir akıllı mutfak asistanıdır. Kocaeli Üniversitesi Bilgisayar Mühendisliği bitirme projesi kapsamında geliştirilen bu uygulama; nesne tespiti ve doğal dil işleme teknolojilerini harmanlayarak kullanıcıya modern bir mutfak deneyimi sunar.
+Buzdolabının fotoğrafından malzemeleri tanıyan, tazeliklerini değerlendiren ve eldekilerle yapılabilecek tarifleri öneren bir mobil uygulama. Evdeki gıda israfını azaltmayı hedefliyor. Kocaeli Üniversitesi Bilgisayar Mühendisliği bitirme projesi olarak iki kişilik ekiple geliştirildi.
 
----
+## Ne yapıyor?
 
-## 🚀 Öne Çıkan Özellikler
+1. **Malzemeleri tanır.** Kullanıcı buzdolabının fotoğrafını çeker, YOLOv8 modeli içindeki malzemeleri bulur ve envantere ekler.
+2. **Tazeliği değerlendirir.** Ayrı bir görüntü sınıflandırma modeli ürünün tazelik skorunu hesaplar. Tazeliği azalan ürünler "Kritik Tarif" önerilerinde öne çıkar.
+3. **Tarif önerir ve görsel üretir.** Envanterdeki malzeme adları Gemini API'ye gönderilir. Gemini adım adım tarifi ve tarif için bir yemek görseli üretir.
+4. **Ana sayfada tarif kartları sunar.** Hızlı, kritik, "sadece elinde olanlarla" ve diyet tarifleri kartlar hâlinde listelenir.
 
-* **🔍 Akıllı Nesne Tespiti (YOLOv8):** Buzdolabındaki malzemeleri (meyve, sebze vb.) fotoğraf üzerinden gerçek zamanlı olarak tanır ve envantere kaydeder.
-* **🍎 Tazelik & Durum Analizi:** Tespit edilen ürünlerin tazelik durumlarını analiz ederek kullanıcıyı bilgilendirir.
-* **👨‍🍳 Gemini AI Mutfak Şefi:** Envanterdeki malzemelere göre kullanıcıya özel, adım adım yemek tarifleri üretir.
-* **📱 Dinamik Navigasyon:** TFLite analizi bittiğinde otomatik olarak envanter güncellenir ve tarif üretildiğinde kullanıcı doğrudan "YZ Şef" sekmesine yönlendirilir.
-* **📦 Dijital Envanter Yönetimi:** Stoktaki ürünlerin takibini kolaylaştıran, görsel uyarılar içeren modern bir liste yapısı.
+Modeller telefonda çalışır (TFLite). Kullanıcının fotoğrafı cihazdan çıkmaz, Gemini'ye yalnızca malzeme adları gider.
 
----
+## Kullanılan teknolojiler
 
-## 🛠️ Kullanılan Teknolojiler & Kütüphaneler
-
-| Katman | Teknoloji / Kütüphane |
+| Katman | Teknoloji |
 | :--- | :--- |
-| **Frontend** | Flutter (Dart) - Material 3 |
-| **Yapay Zeka (Vision)** | YOLOv8 (TFLite Inference) |
-| **Yapay Zeka (LLM)** | Google Gemini Pro API |
-| **Görüntü İşleme** | `image_picker`, `tflite_flutter`, `image` |
-| **Mimari** | Clean UI & Callback-Driven State Management |
-| **Güvenlik** | `flutter_dotenv` (.env konfigürasyonu) |
+| Mobil arayüz | Flutter, Dart, Material 3 |
+| Malzeme tespiti | YOLOv8, TFLite (`tflite_flutter`) |
+| Tazelik analizi | Görüntü sınıflandırma modeli, TFLite |
+| Tarif ve görsel üretimi | Google Gemini API (`gemini-2.5-flash`, `gemini-2.5-flash-image`) |
+| Görüntü | `image_picker`, `image` |
+| Yapılandırma | `flutter_dotenv` |
 
----
+Modeller `assets/models/` altında: `best_float32.tflite` (malzeme tespiti), `model.tflite` (tazelik) ve `labels.txt` (sınıf etiketleri).
 
-## 📂 Proje Dizin Yapısı
+## Proje yapısı
 
 ```text
 lib/
-├── models/          # Veri modelleri (FoodItem, Recipe)
-├── screens/         # Arayüz sayfaları (Home, Inventory, AI Chef)
-├── services/        # Dış servisler (GeminiService - API Bağlantısı)
-└── main.dart        # Uygulama akışı ve Merkezi State yönetimi
-⚙️ Kurulum ve Çalıştırma Rehberi
-Projeyi kendi yerel ortamınızda çalıştırmak için aşağıdaki adımları izleyin:
+├── models/      # Veri modelleri (FoodItem, Recipe)
+├── screens/     # Ekranlar: ana sayfa, envanter, YZ Şef
+├── services/    # Gemini API bağlantısı
+└── main.dart    # Uygulama girişi ve ortak durum yönetimi
+assets/models/   # TFLite modelleri ve etiketler
+```
 
-## 1. Projeyi Klonlayın
-Bash
-git clone [https://github.com/ssenak0/tarif_dolabi_bitirme_projesi.git](https://github.com/ssenak0/tarif_dolabi_bitirme_projesi.git)
+## Kurulum
+
+Flutter gerekir. Proje Dart 3.11.1 ve üzerini kullanıyor, bu sürüm Flutter ile birlikte gelir.
+
+```bash
+git clone https://github.com/ssenak0/tarif_dolabi_bitirme_projesi.git
 cd tarif_dolabi_bitirme_projesi
-
-##2. Bağımlılıkları Yükleyin
-
-Bash
 flutter pub get
-## 3. API Anahtarını Yapılandırın
+cp .env.example .env
+```
 
-Projenin ana dizinine (root) bir .env dosyası oluşturun ve Gemini API anahtarınızı içine ekleyin:
+`.env` dosyasını açıp kendi Gemini API anahtarını yaz. Anahtarı [Google AI Studio](https://aistudio.google.com/apikey) üzerinden alabilirsin.
 
-Plaintext
-GEMINI_API_KEY=SİZİN_API_ANAHTARINIZ
-## 4. Varlıkları (Assets) Kontrol Edin
+```text
+GEMINI_API_KEY=anahtarini_buraya_yaz
+```
 
-assets/models/ klasörü altında şu dosyaların olduğundan emin olun:
+`.env` dosyası Git'e eklenmez. Uygulama başlarken bu dosyayı okur, dosya yoksa derleme hata verir.
 
-best_float32.tflite (YOLOv8 Modeli)
+Sonra uygulamayı bir telefonda ya da emülatörde çalıştır:
 
-labels.txt (Sınıf Etiketleri)
-
-## 5. Uygulamayı Başlatın
-
-Bash
+```bash
 flutter run
-🔄 Çalışma Mantığı (Data Flow)
-Tarama: Kullanıcı InventoryScreen üzerinden kamerayı açar ve buzdolabını fotoğraflar.
+```
 
-Analiz: TFLite modeli resimdeki nesneleri yakalar ve merkezi envanter listesine ekler.
+## Çalışma akışı
 
-Tarif Üretimi: "Ne Pişirmeliyim?" butonuna basıldığında, eldeki malzemeler Gemini AI'a gönderilir.
+1. Kullanıcı Envanter ekranından kamerayı açıp buzdolabını fotoğraflar.
+2. TFLite modelleri malzemeleri ve tazeliklerini bulur, envanter listesi güncellenir.
+3. "Ne Pişirmeliyim?" düğmesine basılınca malzeme adları Gemini'ye gönderilir.
+4. Üretilen tarifler YZ Şef ekranında gösterilir.
 
-Sunum: Üretilen tarifler AiChefScreen sayfasına otomatik olarak aktarılır ve kullanıcıya sunulur.
+## Ekip
 
-## 👩‍💻 Geliştirici Ekibi
-Sena - Kocaeli Üniversitesi Bilgisayar Mühendisliği Öğrencisi
+- Sena Köseoğlu ([@ssenak0](https://github.com/ssenak0))
+- Reyhan K. ([@ReyhanK04](https://github.com/ReyhanK04))
 
-Reyhan  - Kocaeli Üniversitesi Bilgisayar Mühendisliği Öğrencisi - Geliştirici / Takım Arkadaşı
-
-## 🎓 Akademik Not
-Bu çalışma, modern mobil uygulama geliştirme teknikleri ile uç cihazlarda (Edge AI) yapay zeka entegrasyonu üzerine bir araştırma ve uygulama projesidir.
-
-
----
+Kocaeli Üniversitesi Bilgisayar Mühendisliği.
